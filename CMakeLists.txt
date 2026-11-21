@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.16)
+project(simple_tts C)
+
+add_library(simple_tts STATIC src/ptbr_g2p.c src/ptbr_voz.c)
+target_include_directories(simple_tts PUBLIC src)
+set_target_properties(simple_tts PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+    target_compile_options(simple_tts PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+    target_link_libraries(simple_tts PUBLIC m)
+endif()
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    if(NOT CMAKE_BUILD_TYPE)
+        set(CMAKE_BUILD_TYPE Release)
+    endif()
+
+    add_executable(simple_tts_cli pc/main.c pc/plataforma.c)
+    set_target_properties(simple_tts_cli PROPERTIES OUTPUT_NAME simple_tts)
+    target_link_libraries(simple_tts_cli PRIVATE simple_tts)
+    if(WIN32)
+        target_link_libraries(simple_tts_cli PRIVATE winmm shell32)
+    endif()
+
+    add_executable(validar_g2p tools/validar_g2p.c)
+    target_link_libraries(validar_g2p PRIVATE simple_tts)
+endif()
