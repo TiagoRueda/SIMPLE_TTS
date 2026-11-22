@@ -55,8 +55,11 @@ static const fone_def_t FONES[] = {
     { "J",  T_NASAL, 1,  75, 260, 2050, 2750, 0, 0, 0, 0, 1800 },
     { "f",  T_FRIC,  0,  75, 250, 1000, 2300, 0.12f, 7000, 3500, 0.04f },
     { "v",  T_FRICV, 0,  60, 250, 1000, 2300, 0.08f, 7000, 3500, 0.03f },
-    { "s",  T_FRIC,  0, 100, 250, 1700, 2600, 0.80f, 5000, 1200, 0.05f },
-    { "z",  T_FRICV, 0,  80, 250, 1700, 2600, 0.50f, 5000, 1200, 0.03f },
+    /* s e z: a fricção estava quase no nível da vogal (s a só 2 dB do a) e, quase toda em
+       agudo, virava chiado no alto-falante pequeno. Agora uns 8 dB abaixo, como o ch, e com
+       menos ruído sem filtro (o bypass é chiado de banda larga). */
+    { "s",  T_FRIC,  0, 100, 250, 1700, 2600, 0.32f, 5000, 1200, 0.02f },
+    { "z",  T_FRICV, 0,  80, 250, 1700, 2600, 0.22f, 5000, 1200, 0.012f },
     { "S",  T_FRIC,  0, 105, 250, 2000, 2700, 1.00f, 2700,  900, 0.00f },
     { "Z",  T_FRICV, 0,  85, 250, 2000, 2700, 0.50f, 2700,  900, 0.00f },
     { "p",  T_OCL,   0,  85, 250,  900, 2200, 0.25f, 1500, 2000, 0.06f },

@@ -91,6 +91,8 @@ static const struct { const char *palavra, *fones; } EXCECOES[] = {
     { "dezessete", "d e z e s 'E tS i" },
     { "nove", "n 'O v i" },
     { "dezenove", "d e z e n 'O v i" },
+    { "sirene", "s i r 'E n i" },
+    { "sirenes", "s i r 'E n i s" },
     { "porta", "p 'O r t a" },
     { "portas", "p 'O r t a s" },
     { "teste", "t 'E s tS i" },
@@ -107,6 +109,7 @@ static const struct { const char *palavra, *fones; } EXCECOES[] = {
     { "anexo", "a n 'E k s u" },
     { "conexão", "k o n e k s 'a~ w~" },
     { "oxigênio", "o k s i Z 'e n i u" },
+    { "fumaça", "f u m 'a s a" },
     { "muito", "m 'u~ j~ t u" },
     { "muita", "m 'u~ j~ t a" },
     { "muitos", "m 'u~ j~ t u s" },
@@ -123,23 +126,65 @@ static int na_lista(const char *const *lista, const char *p)
     return 0;
 }
 
+/* "s 'e" -> fonemas (' = tônica) */
+static void escrever_fones(saida_t *s, const char *f)
+{
+    while (*f) {
+        while (*f == ' ') f++;
+        int t = (*f == '\'');
+        if (t) f++;
+        char tmp[PTBR_FONE_MAX] = {0};
+        int k = 0;
+        while (*f && *f != ' ' && k < PTBR_FONE_MAX - 1) tmp[k++] = *f++;
+        if (k) por(s, tmp, t);
+    }
+}
+
 static int excecao(saida_t *s, const char *p)
 {
     for (int i = 0; EXCECOES[i].palavra; i++) {
         if (strcmp(EXCECOES[i].palavra, p) != 0) continue;
-        const char *f = EXCECOES[i].fones;
-        while (*f) {
-            while (*f == ' ') f++;
-            int t = (*f == '\'');
-            if (t) f++;
-            char tmp[PTBR_FONE_MAX] = {0};
-            int k = 0;
-            while (*f && *f != ' ' && k < PTBR_FONE_MAX - 1) tmp[k++] = *f++;
-            if (k) por(s, tmp, t);
-        }
+        escrever_fones(s, EXCECOES[i].fones);
         return 1;
     }
     return 0;
+}
+
+/* ---------- siglas ---------- */
+
+/* nome de cada letra, de a a z */
+static const char *const LETRAS[26] = {
+    "'a", "b 'e", "s 'e", "d 'e", "'E", "'E f i", "Z 'e", "a g 'a", "'i", "Z 'O t a",
+    "k 'a", "'E l i", "'e~ m i", "'e~ n i", "'O", "p 'e", "k 'e", "'E R i", "'E s i", "t 'e",
+    "'u", "v 'e", "d 'a b l i u", "S 'i s", "'i p s i l o~", "z 'e",
+};
+
+/* Sigla em maiúsculas que não dá para ler como palavra: sem vogal (RGB, GPS, TV), com
+   consoante final que o português não tem (USP) ou com encontro impossível (IBGE).
+   As que se leem como palavra (ONU, NASA) seguem as regras normais. */
+static int soletrar(const letra_t *w, int n)
+{
+    int tem_vogal = 0;
+    for (int i = 0; i < n; i++) tem_vogal |= vogal(w[i]);
+    if (!tem_vogal) return 1;
+    if (!vogal(w[n - 1]) && !em(w[n - 1], "slrmnzx")) return 1;
+    for (int i = 0; i + 1 < n; i++) {
+        if (vogal(w[i]) || vogal(w[i + 1])) continue;
+        int grupo = em(w[i], "bcdfgptv") && em(w[i + 1], "rl");     /* pr, bl, tr... */
+        int coda = em(w[i], "slrmnx");                                /* ps, rt, nd... */
+        if (!grupo && !coda) return 1;
+    }
+    return 0;
+}
+
+static void letra_a_letra(saida_t *s, const letra_t *w, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (w[i] < 'a' || w[i] > 'z') continue;
+        int inicio = s->n;
+        escrever_fones(s, LETRAS[w[i] - 'a']);
+        if (s->n > inicio) s->out[s->n - 1].fim_palavra = 1;
+    }
 }
 
 /* radicais em que x = ks */
@@ -392,20 +437,28 @@ static void pausa(saida_t *s, int longa)
     por(s, f, 0);
 }
 
+/* Sigla (2 a 6 letras, todas maiúsculas sem acento) que não se lê: letra por letra. */
+static void fechar_palavra(saida_t *s, const letra_t *w, int n, int maiusculas)
+{
+    if (n >= 2 && n <= 6 && maiusculas == n && soletrar(w, n)) letra_a_letra(s, w, n);
+    else palavra(s, w, n);
+}
+
 static void processar(saida_t *s, const char *texto)
 {
     const unsigned char *p = (const unsigned char *)texto;
     letra_t w[PAL_MAX];
-    int n = 0;
+    int n = 0, maiusculas = 0;
     while (*p) {
         const unsigned char *antes = p;
         uint32_t c = ler_utf8(&p);
         letra_t l = minuscula(c);
         if (eh_letra(l)) {
             if (n < PAL_MAX) w[n++] = l;
+            maiusculas += (c >= 'A' && c <= 'Z');
             continue;
         }
-        if (n) { palavra(s, w, n); n = 0; }
+        if (n) { fechar_palavra(s, w, n, maiusculas); n = 0; maiusculas = 0; }
         if (c >= '0' && c <= '9') {
             unsigned long v = 0;
             p = antes;
@@ -423,7 +476,7 @@ static void processar(saida_t *s, const char *texto)
             pausa(s, 0);
         }
     }
-    if (n) palavra(s, w, n);
+    if (n) fechar_palavra(s, w, n, maiusculas);
 }
 
 int ptbr_g2p(const char *texto, ptbr_fone_t *out, int max)
